@@ -46,7 +46,9 @@ static void reply_handle_finalizer(hl_redis_reply* h) {
 }
 
 HL_PRIM hl_redis* HL_NAME(redis_connect)(vbyte* host, int port) {
+    hl_blocking(true);
     redisContext* ctx = redisConnect((const char*)host, port);
+    hl_blocking(false);
     if (!ctx || ctx->err) {
         if (ctx) redisFree(ctx);
         return NULL;
@@ -60,7 +62,9 @@ HL_PRIM hl_redis* HL_NAME(redis_connect)(vbyte* host, int port) {
 
 HL_PRIM bool HL_NAME(redis_auth)(hl_redis* c, vbyte* password) {
     if (!c || !c->ctx) return false;
+    hl_blocking(true);
     redisReply* r = (redisReply*)redisCommand(c->ctx, "AUTH %s", (const char*)password);
+    hl_blocking(false);
     if (!r) return false;
     int ok = (r->type == REDIS_REPLY_STATUS);
     freeReplyObject(r);
@@ -69,7 +73,9 @@ HL_PRIM bool HL_NAME(redis_auth)(hl_redis* c, vbyte* password) {
 
 HL_PRIM bool HL_NAME(redis_select)(hl_redis* c, int db) {
     if (!c || !c->ctx) return false;
+    hl_blocking(true);
     redisReply* r = (redisReply*)redisCommand(c->ctx, "SELECT %d", db);
+    hl_blocking(false);
     if (!r) return false;
     int ok = (r->type == REDIS_REPLY_STATUS);
     freeReplyObject(r);
@@ -84,7 +90,9 @@ HL_PRIM void HL_NAME(redis_close)(hl_redis* c) {
 
 HL_PRIM hl_redis_reply* HL_NAME(redis_cmd)(hl_redis* c, vbyte* cmd) {
     if (!c || !c->ctx) return NULL;
+    hl_blocking(true);
     redisReply* r = (redisReply*)redisCommand(c->ctx, (const char*)cmd);
+    hl_blocking(false);
     if (!r) return NULL;
 
     hl_redis_reply* h = (hl_redis_reply*)hl_gc_alloc_finalizer(sizeof(hl_redis_reply));
@@ -117,7 +125,9 @@ HL_PRIM hl_redis_reply* HL_NAME(redis_cmd_argv)(hl_redis* c, varray* args, varra
         argvlen[i] = (size_t)arg_lengths[i];
     }
 
+    hl_blocking(true);
     r = (redisReply*)redisCommandArgv(c->ctx, args->size, argv, argvlen);
+    hl_blocking(false);
     free(argvlen);
     if (!r) return NULL;
 
@@ -160,7 +170,9 @@ HL_PRIM bool HL_NAME(redis_set_bytes)(hl_redis* c, vbyte* key, vbyte* value, int
     lens[1] = strlen(argv[1]);
     lens[2] = (size_t)value_len;
 
+    hl_blocking(true);
     r = (redisReply*)redisCommandArgv(c->ctx, 3, argv, lens);
+    hl_blocking(false);
     if (!r) return false;
 
     ok = (r->type == REDIS_REPLY_STATUS);
@@ -184,7 +196,9 @@ HL_PRIM hl_redis_reply* HL_NAME(redis_hget_bytes)(hl_redis* c, vbyte* key, vbyte
     lens[1] = strlen(argv[1]);
     lens[2] = strlen(argv[2]);
 
+    hl_blocking(true);
     r = (redisReply*)redisCommandArgv(c->ctx, 3, argv, lens);
+    hl_blocking(false);
     if (!r) return NULL;
 
     h = (hl_redis_reply*)hl_gc_alloc_finalizer(sizeof(hl_redis_reply));
@@ -281,7 +295,9 @@ HL_PRIM bool HL_NAME(redis_subscribe)(hl_redis* c, vbyte* channel) {
     argv[1] = (const char*)channel;
     lens[1] = strlen((const char*)channel);
 
+    hl_blocking(true);
     r = (redisReply*)redisCommandArgv(c->ctx, 2, argv, lens);
+    hl_blocking(false);
     if (!r) return false;
 
     freeReplyObject(r);
@@ -300,7 +316,9 @@ HL_PRIM bool HL_NAME(redis_unsubscribe)(hl_redis* c, vbyte* channel) {
     argv[1] = (const char*)channel;
     lens[1] = strlen((const char*)channel);
 
+    hl_blocking(true);
     r = (redisReply*)redisCommandArgv(c->ctx, 2, argv, lens);
+    hl_blocking(false);
     if (!r) return false;
 
     freeReplyObject(r);
@@ -322,7 +340,9 @@ HL_PRIM int HL_NAME(redis_publish)(hl_redis* c, vbyte* channel, vbyte* message) 
     argv[2] = (const char*)message;
     lens[2] = strlen((const char*)message);
 
+    hl_blocking(true);
     r = (redisReply*)redisCommandArgv(c->ctx, 3, argv, lens);
+    hl_blocking(false);
     if (!r) return -1;
     if (r->type != REDIS_REPLY_INTEGER) {
         freeReplyObject(r);
@@ -339,7 +359,10 @@ HL_PRIM hl_redis_reply* HL_NAME(redis_get_reply)(hl_redis* c) {
     void* raw = NULL;
 
     if (!c || !c->ctx) return NULL;
-    if (redisGetReply(c->ctx, &raw) != REDIS_OK) return NULL;
+    hl_blocking(true);
+    int status = redisGetReply(c->ctx, &raw);
+    hl_blocking(false);
+    if (status != REDIS_OK) return NULL;
 
     r = (redisReply*)raw;
     if (!r) return NULL;
